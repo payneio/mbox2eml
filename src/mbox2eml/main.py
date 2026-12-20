@@ -62,6 +62,7 @@ def convert(mbox_path: str, output_dir: str, max_length: int = 100) -> int:
     os.makedirs(output_dir, exist_ok=True)
     mbox = mailbox.mbox(mbox_path)
     count = 0
+    next_suffix: dict[str, int] = {}
 
     for i, msg in enumerate(mbox):
         date_str = msg.get("date")
@@ -86,16 +87,28 @@ def convert(mbox_path: str, output_dir: str, max_length: int = 100) -> int:
         if len(base_name) > max_length:
             base_name = base_name[:max_length]
         filename = base_name + ".eml"
-        filepath = os.path.join(output_dir, filename)
-
         try:
-            with open(filepath, "wb") as f:
-                f.write(bytes(msg))
+            payload = bytes(msg)
+            while True:
+                try:
+                    output = open(os.path.join(output_dir, filename), "xb")
+                except FileExistsError:
+                    number = next_suffix.get(base_name, 2)
+                    next_suffix[base_name] = number + 1
+                    suffix = f"_{number}"
+                    if len(suffix) > max_length:
+                        raise ValueError("Increase --max-length to allow a unique name") from None
+                    filename = base_name[:max_length - len(suffix)] + suffix + ".eml"
+                else:
+                    with output:
+                        output.write(payload)
+                    break
             print(f"[{i + 1:04}] Saved: {filename}", file=sys.stderr)
             count += 1
         except Exception as e:
             print(f"[{i + 1:04}] Error saving {filename}: {e}", file=sys.stderr)
 
+    mbox.close()
     return count
 
 
